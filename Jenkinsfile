@@ -66,10 +66,20 @@ spec:
         container('codeql') {
           sh '''
             set -eu
-            mkdir -p "$WORKSPACE/results"
             /opt/codeql/codeql database analyze "$WORKSPACE/codeql-db" codeql/python-queries:codeql-suites/python-code-scanning.qls \
-              --format=sarif-latest --output="$WORKSPACE/results/codeql.sarif"
-            ls -l "$WORKSPACE/results"
+              --format=sarif-latest --output="$WORKSPACE/codeql.sarif"
+            ls -l "$WORKSPACE/codeql.sarif"
+            python3 - <<'PY'
+import json, collections
+sarif = json.load(open("codeql.sarif"))
+rules = collections.Counter()
+for run in sarif["runs"]:
+    for r in run.get("results", []):
+        rules[r["ruleId"]] += 1
+print("CodeQL findings:", sum(rules.values()))
+for k, v in sorted(rules.items()):
+    print(" ", v, k)
+PY
           '''
         }
       }
@@ -78,7 +88,7 @@ spec:
     stage('Register security scan in Unify') {
       steps {
         registerSecurityScan(
-          artifacts: 'results/*.sarif',
+          artifacts: 'codeql.sarif',
           format: 'sarif',
           scanner: 'CodeQL',
           archive: true
